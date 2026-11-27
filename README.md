@@ -4,7 +4,13 @@ A local browser UI for following relationships across JavaScript and TypeScript 
 
 ## Run locally
 
-Use Node.js 20 or later. From this directory:
+Use Node.js 20 or later. From the project you want to explore:
+
+```sh
+npx --package=code-flow-explorer code-flow .
+```
+
+To run from a checkout of Code Flow Explorer:
 
 ```sh
 npm install

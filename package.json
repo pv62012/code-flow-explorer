@@ -2,7 +2,7 @@
   "name": "code-flow-explorer",
   "version": "0.1.0",
   "description": "A local project map for exploring relationships in JavaScript and TypeScript code.",
-  "private": true,
+  "license": "MIT",
   "repository": "github:pv62012/code-flow-explorer",
   "type": "module",
   "files": ["src/"],
