@@ -1,0 +1,13 @@
+{
+  "name": "code-flow-explorer",
+  "version": "0.1.0",
+  "description": "A local project map for exploring relationships in JavaScript and TypeScript code.",
+  "private": true,
+  "repository": "github:pv62012/code-flow-explorer",
+  "type": "module",
+  "files": ["src/"],
+  "bin": { "code-flow": "./src/cli.js" },
+  "scripts": { "start": "node src/cli.js", "test": "node --test" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "typescript": "5.5.4" }
+}

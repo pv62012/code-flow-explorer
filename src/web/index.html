@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code Flow Explorer</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">↳</span><h1>Code Flow Explorer</h1></div>
+    <span id="status" role="status">Indexing…</span>
+  </header>
+  <main id="workspace">
+    <aside id="explorer" class="side-panel" aria-labelledby="explorer-title">
+      <header class="panel-header">
+        <h2 id="explorer-title">Explorer</h2>
+        <button id="explorer-toggle" type="button" class="panel-toggle" aria-controls="explorer-content" aria-expanded="true" aria-label="Collapse Explorer">‹</button>
+      </header>
+      <div class="panel-content" id="explorer-content">
+        <label for="search">Search project</label>
+        <input id="search" type="search" placeholder="Name, route, or file">
+        <label for="kind">Type</label>
+        <select id="kind"><option value="">All types</option></select>
+        <div id="results" aria-busy="false"></div>
+      </div>
+    </aside>
+    <div class="splitter" id="explorer-resize" role="separator" aria-label="Explorer width" aria-controls="explorer" aria-orientation="vertical" tabindex="0"></div>
+    <section class="map-panel" aria-label="Project map">
+      <nav id="breadcrumbs" aria-label="Map location"></nav>
+      <div id="map" aria-busy="true"></div>
+    </section>
+    <div class="splitter" id="inspector-resize" role="separator" aria-label="Inspector width" aria-controls="inspector" aria-orientation="vertical" tabindex="0"></div>
+    <aside id="inspector" class="side-panel" aria-labelledby="inspector-title">
+      <header class="panel-header">
+        <h2 id="inspector-title">Inspector</h2>
+        <button id="inspector-toggle" type="button" class="panel-toggle" aria-controls="inspector-content" aria-expanded="true" aria-label="Collapse Inspector">›</button>
+      </header>
+      <div class="panel-content" id="inspector-content" aria-live="polite"></div>
+    </aside>
+  </main>
+</body>
+</html>
