@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-const groupOrder = ['Web app', 'Backend API', 'Source', 'Database'];
+const groupOrder = ['Web app', 'Mobile app', 'Backend API', 'Source', 'Database'];
 const nodeOrder = ['Endpoint', 'Component', 'Service', 'Controller', 'Action', 'Method', 'Request', 'Model', 'Module'];
 const formatName = value => value.replace(/[-_]+/g, ' ').replace(/^./, letter => letter.toUpperCase());
 const rank = (order, value) => order.includes(value) ? order.indexOf(value) : order.length;
@@ -41,8 +41,12 @@ export function createProjectIndex(graph, grouping = []) {
   }
 
   const kinds = new Map();
+  const mobileRoots = new Set(graph.mobileRoots);
   for (const [root, info] of byRoot) {
-    const kind = info.endpoints && !info.components ? 'Backend API' : info.components && !info.endpoints ? 'Web app' : 'Source';
+    let kind = 'Source';
+    if (!info.endpoints && mobileRoots.has(root)) kind = 'Mobile app';
+    else if (info.components && !info.endpoints) kind = 'Web app';
+    else if (info.endpoints && !info.components) kind = 'Backend API';
     kinds.set(root, kind);
   }
   const counts = new Map();
@@ -123,6 +127,7 @@ export function createProjectIndex(graph, grouping = []) {
   const nodeSort = (a, b) => rank(nodeOrder, a.kind) - rank(nodeOrder, b.kind) || a.name.localeCompare(b.name);
   const searchItems = [...nodes.values()].sort(nodeSort).map(node => ({
     node, text: `${node.name} ${node.kind} ${node.loc.display}`.toLowerCase(),
+    labels: (node.uiText ?? []).map(value => ({ value, text: value.toLowerCase() })),
   }));
 
   for (const group of groups.values()) {
@@ -160,7 +165,11 @@ export function createProjectIndex(graph, grouping = []) {
   }
 
   // Cache the bounded first view once for the lifetime of the snapshot.
+  const componentExample = project.groups.length === 1 ? graph.edges.find(edge => edge.relation === 'renders' &&
+    nodes.get(edge.from)?.kind === 'Component' && nodes.get(edge.to)?.kind === 'Component') : undefined;
   const overview = { ...groupPage(project, 0), files: graph.files, nodes: graph.nodes.length,
+    example: componentExample && { id: componentExample.id, relation: componentExample.relation,
+      from: summarize(nodes.get(componentExample.from)), to: summarize(nodes.get(componentExample.to)) },
     edges: graph.edges.length, kinds: [...new Set(graph.nodes.map(node => node.kind))].sort() };
 
   return {
@@ -183,10 +192,12 @@ export function createProjectIndex(graph, grouping = []) {
       const items = [];
       let total = 0;
       for (const entry of searchItems) {
-        if ((!kind || entry.node.kind === kind) && terms.every(term => entry.text.includes(term))) {
-          if (total >= page * size && items.length < size) items.push(summarize(entry.node));
-          total++;
-        }
+        if (kind && entry.node.kind !== kind) continue;
+        const remaining = terms.filter(term => !entry.text.includes(term));
+        const match = remaining.length ? entry.labels.find(label => remaining.every(term => label.text.includes(term))) : undefined;
+        if (remaining.length && !match) continue;
+        if (total >= page * size && items.length < size) items.push({ ...summarize(entry.node), matchedText: match?.value });
+        total++;
       }
       return { total, page, size, items };
     },

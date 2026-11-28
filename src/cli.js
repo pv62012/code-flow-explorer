@@ -46,6 +46,7 @@ try {
       ['/', ['text/html; charset=utf-8', 'index.html']],
       ['/style.css', ['text/css; charset=utf-8', 'style.css']],
       ['/app.js', ['text/javascript; charset=utf-8', 'app.js']],
+      ['/diagram.js', ['text/javascript; charset=utf-8', 'diagram.js']],
       ['/panels.js', ['text/javascript; charset=utf-8', 'panels.js']],
     ].map(([url, [type, file]]) => [url, [type, fs.readFileSync(new URL(`./web/${file}`, import.meta.url))]]));
     resources.set('/api/overview', ['application/json; charset=utf-8', JSON.stringify(index.overview)]);

@@ -1,4 +1,5 @@
 import { setupPanels } from '/panels.js';
+import { connectDiagram } from '/diagram.js';
 
 const get = id => document.getElementById(id);
 const search = get('search');
@@ -9,6 +10,22 @@ const inspector = get('inspector-content');
 const panels = setupPanels();
 const compact = matchMedia('(max-width: 850px)');
 const number = new Intl.NumberFormat();
+
+const theme = get('theme');
+const themeKey = 'code-flow:theme';
+const applyTheme = () => {
+  if (theme.value === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme.value;
+};
+try {
+  const savedTheme = localStorage.getItem(themeKey);
+  if (savedTheme === 'light' || savedTheme === 'dark') theme.value = savedTheme;
+} catch { /* The system theme is available without storage. */ }
+applyTheme();
+theme.addEventListener('change', () => {
+  applyTheme();
+  try { localStorage.setItem(themeKey, theme.value); } catch { /* The choice still applies to this tab. */ }
+});
 
 let overview;
 let currentNode;
@@ -95,6 +112,7 @@ function card(item, action, className) {
 function nodeRow(node) {
   const control = button(undefined, () => openNode(node.id), 'result');
   control.append(el('strong', node.name), el('small', node.kind + ' · ' + node.path));
+  if (node.matchedText) control.append(el('small', 'Matches “' + node.matchedText + '”', 'search-match'));
   control.setAttribute('aria-current', String(currentNode?.id === node.id));
   control.dataset.result = node.id;
   return control;
@@ -161,11 +179,10 @@ function title(text, secondary) {
   return header;
 }
 
-function edgeButton(edge, fromId, toId, label = edge.relation) {
-  const control = button(label, () => openEdge(edge.id, { fromId, toId }), 'edge');
-  control.dataset.edge = edge.id;
-  control.setAttribute('aria-pressed', String(selectedEdge?.id === edge.id));
-  return control;
+function wire(edge, from, to) {
+  const label = edge.relation === 'matches HTTP method and path' ? 'Matches route' : edge.relation;
+  return { edge, from, to, label, purpose: meanings[edge.relation],
+    activate: () => openEdge(edge.id, { fromId: from.dataset.node, toId: to.dataset.node }) };
 }
 
 function refreshHighlights() {
@@ -187,12 +204,11 @@ function groupLayer(data, loadPage) {
   };
 
   if (continuous) {
-    list.classList.add('pipeline');
-    for (const [index, item] of items.entries()) {
-      list.append(groupCard(item));
-      const link = chain[index];
-      if (link) list.append(edgeButton(link, link.from.id, link.to.id));
-    }
+    const canvas = el('connection-diagram', undefined, 'pipeline');
+    const cards = items.map(groupCard);
+    canvas.append(...cards);
+    connectDiagram(canvas, chain.map((edge, index) => wire(edge, cards[index], cards[index + 1])));
+    list.append(canvas);
   } else {
     const tiles = el('div', undefined, 'group-tiles');
     for (const item of items) tiles.append(groupCard(item));
@@ -222,10 +238,16 @@ function groupLayer(data, loadPage) {
 }
 
 function groupRoute(link) {
-  const row = el('div', undefined, 'route');
-  row.append(card(link.from, () => openGroup(link.from.id), 'route-node'),
-    edgeButton(link, link.from.id, link.to.id), card(link.to, () => openGroup(link.to.id), 'route-node'));
-  return row;
+  return connectedPair(link, id => openGroup(id));
+}
+
+function connectedPair(link, select) {
+  const canvas = el('connection-diagram', undefined, 'connected-pair');
+  const from = card(link.from, () => select(link.from.id), 'route-node');
+  const to = card(link.to, () => select(link.to.id), 'route-node');
+  canvas.append(from, to);
+  connectDiagram(canvas, [wire(link, from, to)]);
+  return canvas;
 }
 
 function sectionHeading(label, count) {
@@ -243,7 +265,7 @@ async function openGroup(id, page = 0, focus = true) {
     selectedEdge = undefined;
     inspection++;
     breadcrumbs(data.trail);
-    map.replaceChildren(title(data.name, id === 'project' ? 'Select a group to explore its code, or select an arrow to see what connects it.' : undefined));
+    map.replaceChildren(title(data.name, id === 'project' ? 'Select a card to explore it. Hover over a line to preview it, or click for details.' : undefined));
 
     if (id !== 'project') {
       const root = data.trail[0];
@@ -258,6 +280,11 @@ async function openGroup(id, page = 0, focus = true) {
     }
 
     if (data.children.items.length) map.append(groupLayer(data, requested => openGroup(id, requested)));
+    if (id === 'project' && overview.example) {
+      const sample = el('section', undefined, 'component-example');
+      sample.append(el('h3', 'Component connection'), connectedPair(overview.example, openNode));
+      map.append(sample);
+    }
     if (data.symbols) {
       const section = el('section', undefined, 'symbol-section');
       const symbols = el('div');
@@ -280,7 +307,7 @@ function focusMap() {
   else map.closest('.map-panel').scrollTop = 0;
 }
 
-function nodeConnections(node, direction) {
+function nodeConnections(node, direction, center, connections) {
   const data = direction === 'in' ? node.incoming : node.outgoing;
   const box = el('section', undefined, 'neighbors ' + direction);
   box.append(sectionHeading(direction === 'in' ? 'Incoming' : 'Outgoing', data.total));
@@ -289,15 +316,9 @@ function nodeConnections(node, direction) {
     return box;
   }
   for (const edge of data.items) {
-    const row = el('div', undefined, 'route');
     const neighbor = card(edge.node, () => openNode(edge.node.id, 0, 0, true), 'route-node');
-    const fromId = direction === 'in' ? edge.node.id : node.id;
-    const toId = direction === 'in' ? node.id : edge.node.id;
-    const label = edge.relation === 'matches HTTP method and path' ? 'matches route' : edge.relation;
-    const arrow = edgeButton(edge, fromId, toId, label);
-    if (direction === 'in') row.append(neighbor, arrow);
-    else row.append(arrow, neighbor);
-    box.append(row);
+    connections.push(direction === 'in' ? wire(edge, neighbor, center) : wire(edge, center, neighbor));
+    box.append(neighbor);
   }
   if (data.total > data.size) {
     box.append(paging(data, requested => {
@@ -321,11 +342,13 @@ async function openNode(id, incoming = 0, outgoing = 0, fromMap = false) {
     breadcrumbs(data.trail, data.name);
     const header = title(data.name, data.kind);
     if (previous) header.prepend(navigationButton('← ' + previous.name, () => openNode(previous.id)));
-    const diagram = el('div', undefined, 'node-diagram');
+    const diagram = el('connection-diagram', undefined, 'node-diagram');
     const center = el('div', undefined, 'card focus-node');
     center.dataset.node = data.id;
     center.append(el('span', data.kind, 'type'), el('strong', data.name));
-    diagram.append(nodeConnections(data, 'in'), center, nodeConnections(data, 'out'));
+    const connections = [];
+    diagram.append(nodeConnections(data, 'in', center, connections), center, nodeConnections(data, 'out', center, connections));
+    connectDiagram(diagram, connections);
     map.replaceChildren(header, diagram);
     if (data.note) map.append(el('p', data.note, 'notice'));
     showNode(data);

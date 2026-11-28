@@ -5,6 +5,17 @@ import fs from 'node:fs';
 const verbs = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head']);
 const extensions = ['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs'];
 const normalize = (...parts) => '/' + parts.join('/').split('/').filter(Boolean).join('/');
+const uiTextProps = new Set(['title', 'label', 'text', 'placeholder', 'accessibilityLabel', 'aria-label', 'buttonTitle', 'screenTitle']);
+
+function isMobileRoot(root) {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    return ['dependencies', 'devDependencies', 'peerDependencies'].some(field =>
+      Boolean(manifest?.[field]?.['react-native']));
+  } catch {
+    return false;
+  }
+}
 
 export function analyze(roots) {
   const files = new Map();
@@ -81,20 +92,36 @@ export function analyze(roots) {
     return symbol?.declarations?.map(decl => declarations.get(decl)).find(Boolean);
   }
 
-  function string(ast, visited = new Set()) {
+  function string(ast, visited = new Set(), allowUnknown = true) {
     if (!ast || visited.has(ast)) return undefined;
     visited.add(ast);
     if (ts.isStringLiteralLike(ast)) return ast.text;
     if (ts.isTemplateExpression(ast)) {
-      return ast.head.text + ast.templateSpans.map(span => {
-        return (string(span.expression, new Set(visited)) ?? '*') + span.literal.text;
-      }).join('');
+      let text = ast.head.text;
+      for (const span of ast.templateSpans) {
+        const value = string(span.expression, new Set(visited), allowUnknown);
+        if (value === undefined && !allowUnknown) return undefined;
+        text += (value ?? '*') + span.literal.text;
+      }
+      return text;
     }
     if (ts.isIdentifier(ast)) {
       const decl = symbolAt(ast)?.valueDeclaration;
       if (decl && ts.isVariableDeclaration(decl) && (decl.parent.flags & ts.NodeFlags.Const)) {
-        return string(decl.initializer, visited);
+        return string(decl.initializer, visited, allowUnknown);
       }
+    }
+    return undefined;
+  }
+
+  function visibleText(ast) {
+    if (ts.isJsxText(ast)) return ast.text;
+    if (ts.isJsxExpression(ast) && (ts.isJsxElement(ast.parent) || ts.isJsxFragment(ast.parent))) {
+      return string(ast.expression, new Set(), false);
+    }
+    if (ts.isJsxAttribute(ast) && uiTextProps.has(ast.name.getText()) && ast.initializer) {
+      const value = ts.isJsxExpression(ast.initializer) ? ast.initializer.expression : ast.initializer;
+      return string(value, new Set(), false);
     }
     return undefined;
   }
@@ -269,8 +296,15 @@ export function analyze(roots) {
         link(module, modules.get(imported), 'imports', ast, { imports: ast.importClause?.getText() });
       }
       let owner;
-      for (let ancestor = ast.parent; ancestor && !owner; ancestor = ancestor.parent) owner = owners.get(ancestor);
+      const text = visibleText(ast)?.replace(/\s+/g, ' ').trim();
+      let textOwner;
+      for (let ancestor = ast.parent; ancestor && (!owner || (text && !textOwner)); ancestor = ancestor.parent) {
+        const candidate = owners.get(ancestor);
+        owner ??= candidate;
+        if (candidate?.kind === 'Component') textOwner = candidate;
+      }
       owner ??= module;
+      if (text && textOwner) (textOwner.uiText ??= new Set()).add(text);
       const nested = owners.get(ast);
       if (nested && owner.kind !== 'Module' && nested.kind === 'Function') {
         link(owner, nested, 'defines', ast.parent && ts.isVariableDeclaration(ast.parent) ? ast.parent.name : ast);
@@ -336,5 +370,7 @@ export function analyze(roots) {
     }
   }
 
-  return { nodes: [...nodes.values()], edges: [...edges.values()], files: files.size };
+  const indexedNodes = [...nodes.values()].map(node => node.uiText ? { ...node, uiText: [...node.uiText] } : node);
+  return { nodes: indexedNodes, edges: [...edges.values()], files: files.size,
+    mobileRoots: roots.filter(isMobileRoot) };
 }

@@ -10,7 +10,16 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">↳</span><h1>Code Flow Explorer</h1></div>
-    <span id="status" role="status">Indexing…</span>
+    <div class="topbar-tools">
+      <span id="status" role="status">Indexing…</span>
+      <label class="theme-control">Theme
+        <select id="theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+    </div>
   </header>
   <main id="workspace">
     <aside id="explorer" class="side-panel" aria-labelledby="explorer-title">
@@ -20,7 +29,7 @@
       </header>
       <div class="panel-content" id="explorer-content">
         <label for="search">Search project</label>
-        <input id="search" type="search" placeholder="Name, route, or file">
+        <input id="search" type="search" placeholder="Screen text, name, or route">
         <label for="kind">Type</label>
         <select id="kind"><option value="">All types</option></select>
         <div id="results" aria-busy="false"></div>

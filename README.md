@@ -19,11 +19,13 @@ npm start -- --port 4173 /path/to/project
 
 Pass one or more project directories, such as separate frontend and backend folders. With no directories, the CLI scans the current directory. It scans supported source files across each root and skips common dependency, build, coverage, and test files. Use `--port 0` to let the OS choose a port and `--no-open` to print the URL without opening a browser. Restart the CLI to reindex after changes.
 
-The initial map shows the project groups and their connections. Select a group to explore the next level, or search for `POST /event` and choose the endpoint to jump directly to its location. Follow incoming and outgoing connections by selecting a neighboring node. Select an arrow to highlight its endpoints and open the connection inspector. The inspector shows communication details available in the index, source snippets, and VS Code links.
+The initial map shows the project groups and their connections. Select a group to explore the next level, or search for `POST /event` and choose the endpoint to jump directly to its location. Follow incoming and outgoing connections by selecting a neighboring node. Hover or focus a connecting line for a short preview. Click the line, or press Enter while it is focused, to highlight both endpoints and open the inspector with communication details, source snippets, and VS Code links.
 
-For a frontend-only scan, pass the frontend directory by itself. Search for a component, action, or request. The explorer can trace a request through a shared Axios helper when the helper directly forwards the URL and the caller supplies a path that can be resolved from source. The connection inspector links to both the call site and the helper.
+For a frontend-only scan, pass the frontend directory by itself. Search for a component, action, request, or text from a screen. Screen-text search covers text declared in JSX, including static titles, labels, and placeholders. The explorer can also trace a request through a shared Axios helper when the helper directly forwards the URL and the caller supplies a path that can be resolved from source. The connection inspector links to both the call site and the helper.
 
 Use the panel buttons to collapse either side and drag the separators on desktop to resize them. The focused separator also supports arrow keys and Home or End. Widths and collapsed states are saved in the current browser. Selecting an arrow reopens the inspector.
+
+Use the **Theme** menu to switch between Light, Dark, and your system preference. React Native projects are labeled **Mobile app** when the scanned root declares a React Native dependency.
 
 ### Customize the map groups
 
@@ -47,3 +49,5 @@ npm test
 ```
 
 The optional Giriraj integration test runs when `GIRIRAJ_FRONTEND` and `GIRIRAJ_BACKEND` point to the corresponding local fixtures. Those applications are separate from this repository.
+
+See the [release history](https://github.com/pv62012/code-flow-explorer/blob/main/CHANGELOG.md) for changes by version.

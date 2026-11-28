@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { analyze } from '../src/analyze.js';
+import { createProjectIndex } from '../src/project-index.js';
 
 test('keeps Axios helper requests distinct at frontend call sites', t => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'code-flow-frontend-')));
@@ -30,4 +31,29 @@ test('keeps Axios helper requests distinct at frontend call sites', t => {
   assert.deepEqual(requests.map(edge => edge.details.payload), ['payload', '{ expanded: true }']);
   assert.ok(requests.every(edge => edge.loc.file.endsWith('screens.jsx') && edge.details.wrapper.file.endsWith('client.js')));
   assert.equal(edges.filter(edge => edge.relation === 'matches HTTP method and path').length, 0);
+});
+
+test('finds component text and placeholders without indexing runtime values or unrelated props', t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'code-flow-labels-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, 'Account.jsx'), `
+    const prompt = 'Work email address';
+    export function Account({ name }) {
+      return <>
+        <Text>Manage your account</Text>
+        <Text>{\`Hello, \${name}\`}</Text>
+        <Input placeholder={prompt} testID="account-test-id" />
+        <Button title="Save changes" />
+      </>;
+    }
+  `);
+  const index = createProjectIndex(analyze([root]));
+  for (const label of ['Manage your account', 'Work email address', 'Save changes']) {
+    const { items } = index.search(label.toUpperCase(), 'Component', 0);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].name, 'Account');
+    assert.equal(items[0].matchedText, label);
+  }
+  assert.equal(index.search('hello', 'Component', 0).total, 0);
+  assert.equal(index.search('account-test-id', 'Component', 0).total, 0);
 });
