@@ -427,8 +427,10 @@ async function openEdge(id, context, page = 0) {
         inspector.append(navigationButton('← Group connection', () => openEdge(context.parent,
           { fromId: context.fromId, toId: context.toId }, context.parentPage)));
       }
-      inspector.append(sectionHeading('Source evidence', edge.relation === 'matches HTTP method and path' ? 2 : 1), source(edge.loc));
-      if (edge.relation === 'matches HTTP method and path') inspector.append(source(edge.to.loc));
+      const matched = edge.relation === 'matches HTTP method and path';
+      inspector.append(sectionHeading('Source evidence', 1 + Number(Boolean(details.wrapper)) + Number(matched)), source(edge.loc));
+      if (details.wrapper) inspector.append(source(details.wrapper));
+      if (matched) inspector.append(source(edge.to.loc));
     }
     if (compact.matches || context.parent || page > 0) heading.focus({ preventScroll: !compact.matches });
   } catch (error) {

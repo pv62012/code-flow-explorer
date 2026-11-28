@@ -21,6 +21,8 @@ Pass one or more project directories, such as separate frontend and backend fold
 
 The initial map shows the project groups and their connections. Select a group to explore the next level, or search for `POST /event` and choose the endpoint to jump directly to its location. Follow incoming and outgoing connections by selecting a neighboring node. Select an arrow to highlight its endpoints and open the connection inspector. The inspector shows communication details available in the index, source snippets, and VS Code links.
 
+For a frontend-only scan, pass the frontend directory by itself. Search for a component, action, or request. The explorer can trace a request through a shared Axios helper when the helper directly forwards the URL and the caller supplies a path that can be resolved from source. The connection inspector links to both the call site and the helper.
+
 Use the panel buttons to collapse either side and drag the separators on desktop to resize them. The focused separator also supports arrow keys and Home or End. Widths and collapsed states are saved in the current browser. Selecting an arrow reopens the inspector.
 
 ### Customize the map groups

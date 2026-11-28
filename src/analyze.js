@@ -209,6 +209,58 @@ export function analyze(roots) {
     return init && ts.isCallExpression(init) && init.expression.getText() === 'useDispatch';
   }
 
+  function axiosMethod(expression) {
+    if (!ts.isPropertyAccessExpression(expression)) return undefined;
+    const verb = expression.name.text;
+    return verbs.has(verb) && axiosClient(expression.expression) ? verb : undefined;
+  }
+
+  const wrappers = new Map();
+  function axiosWrapper(declaration) {
+    if (!declaration) return undefined;
+    if (wrappers.has(declaration)) return wrappers.get(declaration);
+    wrappers.set(declaration, undefined);
+    const fn = ts.isVariableDeclaration(declaration) ? declaration.initializer : declaration;
+    if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isFunctionDeclaration(fn)) || !fn.body) return undefined;
+    let expression = fn.body;
+    if (ts.isBlock(expression)) {
+      if (expression.statements.length !== 1 || !ts.isReturnStatement(expression.statements[0])) return undefined;
+      expression = expression.statements[0].expression;
+    }
+    if (!expression || !ts.isCallExpression(expression)) return undefined;
+    const verb = axiosMethod(expression.expression);
+    if (!verb) return undefined;
+
+    const parameterIndex = argument => {
+      if (!argument || !ts.isIdentifier(argument)) return -1;
+      const parameter = symbolAt(argument)?.valueDeclaration;
+      return fn.parameters.indexOf(parameter);
+    };
+    const urlIndex = parameterIndex(expression.arguments[0]);
+    if (urlIndex < 0) return undefined;
+    const wrapper = { verb, urlIndex, payloadIndex: parameterIndex(expression.arguments[1]), call: expression };
+    wrappers.set(declaration, wrapper);
+    return wrapper;
+  }
+
+  function addRequest(owner, ast, verb, url, body, helper) {
+    const raw = string(url);
+    const pathname = raw?.replace(/^https?:\/\/[^/?#]+\/?/i, '/').split(/[?#]/)[0];
+    const route = pathname && !/^(?:\*|\/\/|[\w+.-]+:)/.test(pathname) ? normalize(pathname) : undefined;
+    // A dynamic wrapper call is already represented by its generic request.
+    if (helper && !route) return;
+    const node = add('Request', `${verb.toUpperCase()} ${route ?? '(dynamic URL)'}`, ast);
+    const payload = ['post', 'patch', 'put'].includes(verb) ? body?.getText().slice(0, 180) : undefined;
+    const details = {
+      http: node.name,
+      client: helper ? 'Axios via ' + helper.name : 'Axios',
+      payload,
+      wrapper: helper ? location(helper.call) : undefined,
+    };
+    requests.push({ verb, route, node, ast, details });
+    link(owner, node, 'sends', ast, details);
+  }
+
   for (const source of sources) {
     const module = modules.get(source);
     walk(source, ast => {
@@ -239,20 +291,17 @@ export function analyze(roots) {
         link(owner, callee, dispatched ? 'dispatches' : 'calls', expr, {
           arguments: argumentList(ast.arguments), returns: declaration?.type?.getText(),
         });
+        const wrapper = axiosWrapper(declaration);
+        if (wrapper) {
+          addRequest(owner, ast, wrapper.verb, ast.arguments[wrapper.urlIndex],
+            ast.arguments[wrapper.payloadIndex], { name: callee.name, call: wrapper.call });
+        }
       }
       if (!ts.isPropertyAccessExpression(expr)) return;
       const receiver = target(expr.expression);
       if (receiver?.kind === 'Model') link(owner, receiver, 'uses model', expr);
-      const verb = expr.name.text;
-      if (!verbs.has(verb) || !axiosClient(expr.expression)) return;
-      const raw = string(ast.arguments[0]);
-      const pathname = raw?.replace(/^https?:\/\/[^/]+/i, '').split(/[?#]/)[0];
-      const route = pathname?.startsWith('/') ? normalize(pathname) : undefined;
-      const node = add('Request', `${verb.toUpperCase()} ${route ?? '(dynamic URL)'}`, ast);
-      const payload = ['post', 'patch', 'put'].includes(verb) ? ast.arguments[1]?.getText().slice(0, 180) : undefined;
-      const details = { http: node.name, client: 'Axios', payload };
-      requests.push({ verb, route, node, ast, details });
-      link(owner, node, 'sends', ast, details);
+      const verb = axiosMethod(expr);
+      if (verb) addRequest(owner, ast, verb, ast.arguments[0], ast.arguments[1]);
     });
   }
 
